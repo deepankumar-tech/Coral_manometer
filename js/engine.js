@@ -996,21 +996,43 @@ class CoralEngine {
   _drawRails(ctx) {
     for (const r of this.level.rails) {
       const conflicted = r.id && this.conflictRails.has(r.id);
+      const hasCharge = this.player.charge > 4;
+      const color = conflicted ? "#ff4466" : hasCharge ? "#2cf6e8" : "#ffd166";
       ctx.save();
-      ctx.strokeStyle = conflicted ? "#ff4466" : this.player.charge > 4 ? "#2cf6e8" : "#ff5b77";
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = conflicted ? 18 : 10;
       ctx.lineWidth = conflicted ? 6 : 5;
       ctx.setLineDash([12, 6]);
-      ctx.lineDashOffset = -this.time * (conflicted ? 80 : 40);
+      ctx.lineDashOffset = -this.time * (conflicted ? 90 : hasCharge ? 42 : 0);
       ctx.beginPath();
       ctx.moveTo(r.x, r.y + 4);
       ctx.lineTo(r.x + r.w, r.y + 4);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Glowing rail anchor end-caps
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y + 4, 5, 0, Math.PI * 2);
+      ctx.arc(r.x + r.w, r.y + 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clear status messages above rail
+      ctx.shadowBlur = 0;
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
       if (conflicted) {
+        const pulse = 0.65 + 0.35 * Math.sin(this.time * 10);
+        ctx.globalAlpha = pulse;
         ctx.fillStyle = "#ff6b84";
-        ctx.font = "bold 10px Segoe UI, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("SAME-CHARGE CONFLICT", r.x + r.w / 2, r.y - 10);
+        ctx.fillText("SAME-CHARGE CONFLICT · FLIP NODE (Q / R-CLICK)", r.x + r.w / 2, r.y - 10);
+      } else if (!hasCharge) {
+        ctx.fillStyle = "#ffd166";
+        ctx.fillText("RAIL CHARGE DEPLETED", r.x + r.w / 2, r.y - 10);
+      } else {
+        ctx.fillStyle = "rgba(44, 246, 232, 0.72)";
+        ctx.fillText("ACTIVE RAIL", r.x + r.w / 2, r.y - 10);
       }
       ctx.restore();
     }
