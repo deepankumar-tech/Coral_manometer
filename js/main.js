@@ -116,7 +116,10 @@
     },
     onVictory: (elapsed) => {
       hideAllOverlays();
-      victoryStats.textContent = `All sectors stabilized! Final run time: ${elapsed.toFixed(1)}s.`;
+      engine._spawnBurst(640, 320, "#4dffb8", 40);
+      engine._spawnBurst(640, 320, "#2cf6e8", 35);
+      engine.shockwaves.push({ x: 640, y: 320, r: 24, alpha: 0.95, color: "#4dffb8" });
+      victoryStats.textContent = `Successfully completed all levels in ${elapsed.toFixed(1)}s! Both Coral Manometer sectors are stabilized.`;
       overlays.victory.classList.remove("hidden");
     },
     onGameOver: (title, reason) => {
