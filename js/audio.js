@@ -8,6 +8,8 @@ class CoralAudio {
     this.muted = false;
     this.ambientGain = null;
     this.ambientOsc = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
     this.initialized = false;
   }
 
@@ -45,6 +47,18 @@ class CoralAudio {
     osc.start();
     this.ambientOsc = osc;
     this.ambientGain = gain;
+
+    // Gentle procedural underwater arpeggio music loop
+    const scale = [196, 220, 261.63, 293.66, 329.63, 392, 440];
+    this.musicTimer = setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+      const note = scale[this.musicStep % scale.length];
+      this.musicStep = (this.musicStep + (Math.random() < 0.35 ? 2 : 1)) % scale.length;
+      this._tone(note, note * 0.995, 1.35, "sine", 0.022);
+      if (this.musicStep % 3 === 0) {
+        this._tone(note * 0.5, note * 0.5, 1.8, "triangle", 0.016);
+      }
+    }, 1150);
   }
 
   toggleMute() {

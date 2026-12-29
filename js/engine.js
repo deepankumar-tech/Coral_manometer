@@ -46,6 +46,10 @@ class CoralEngine {
     this.chargePearls = [];
     this.bubbles = [];
     this.particles = [];
+    this.plankton = [];
+    this.kelp = [];
+    this.shockwaves = [];
+    this.shake = 0;
     this.balanced = false;
     this.wasBalanced = false;
     this.criticalAlert = false;
@@ -57,7 +61,31 @@ class CoralEngine {
     this.elapsed = 0;
 
     this._initAmbientBubbles();
+    this._initReefDecor();
     this._bindInputs();
+  }
+
+  _initReefDecor() {
+    this.plankton = [];
+    for (let i = 0; i < 36; i++) {
+      this.plankton.push({
+        x: Math.random() * this.W,
+        y: Math.random() * (this.H - 90),
+        r: 1 + Math.random() * 2.2,
+        phase: Math.random() * Math.PI * 2,
+        speed: 6 + Math.random() * 14,
+        color: i % 3 === 0 ? "#4dffb8" : i % 3 === 1 ? "#2cf6e8" : "#ff9aa2",
+      });
+    }
+    this.kelp = [
+      { x: 48, h: 120, color: "#159a8a" },
+      { x: 160, h: 95, color: "#18b5a0" },
+      { x: 390, h: 110, color: "#127a7a" },
+      { x: 560, h: 85, color: "#1db89f" },
+      { x: 895, h: 115, color: "#158f88" },
+      { x: 1090, h: 130, color: "#1cc2a8" },
+      { x: 1230, h: 105, color: "#147a7d" },
+    ];
   }
 
   _initAmbientBubbles() {
@@ -240,6 +268,13 @@ class CoralEngine {
     this.time += dt;
     this._updateAmbientBubbles(dt);
     this._updateParticles(dt);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 18);
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.r += 240 * dt;
+      sw.alpha -= 1.6 * dt;
+      if (sw.alpha <= 0) this.shockwaves.splice(i, 1);
+    }
 
     if (this.state !== "PLAYING" || !this.level) return;
 
@@ -301,7 +336,9 @@ class CoralEngine {
       minP = Math.min(minP, t.pressure);
       maxP = Math.max(maxP, t.pressure);
       if (t.pressure < this.level.safeMin - 5 || t.pressure > this.level.safeMax + 5) {
-        this._spawnBurst(t.x, t.y, "#ff4466", 30);
+        this._spawnBurst(t.x, t.y, "#ff4466", 36);
+        this.shockwaves.push({ x: t.x, y: t.y, r: 16, alpha: 0.95, color: "#ff4466" });
+        this.shake = 12;
         this._triggerGameOver(
           "Pressure Blowout",
           `${t.label} reached ${Math.round(t.pressure)} BAR — exceeded blowout threshold (${this.level.safeMin - 5}–${this.level.safeMax + 5} BAR).`
@@ -515,6 +552,8 @@ class CoralEngine {
         p.hull = Math.max(0, p.hull - h.damage);
         p.vy = -380;
         p.invuln = 1.05;
+        this.shake = 7;
+        this.shockwaves.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, r: 10, alpha: 0.85, color: "#ff6e7a" });
         this.audio.hurt();
         this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, "#ff4466", 16);
         if (p.hull <= 0) {
@@ -563,6 +602,10 @@ class CoralEngine {
 
   render() {
     const ctx = this.ctx;
+    ctx.save();
+    if (this.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+    }
     ctx.clearRect(0, 0, this.W, this.H);
 
     // 1. Deep-sea bioluminescent gradient backdrop
@@ -573,11 +616,13 @@ class CoralEngine {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, this.W, this.H);
 
-    // 2. Caustic god-rays
+    // 2. Caustic god-rays & floating bioluminescent plankton
     this._drawGodRays(ctx);
+    this._drawPlankton(ctx);
 
-    // 3. Ambient coral silhouettes
+    // 3. Ambient coral silhouettes & swaying kelp
     this._drawBackdropCorals(ctx);
+    this._drawKelpAndCorals(ctx);
 
     if (this.level) {
       this._drawPipesAndTanks(ctx);
@@ -596,6 +641,18 @@ class CoralEngine {
     this._drawBubbles(ctx);
     this._drawParticles(ctx);
 
+    // Expanding blowout / hazard shockwave rings
+    for (const sw of this.shockwaves) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, sw.alpha);
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (this.criticalAlert) {
       const pulse = 0.14 + 0.12 * Math.sin(this.time * 8);
       const vg = ctx.createRadialGradient(this.W / 2, this.H / 2, 260, this.W / 2, this.H / 2, 760);
@@ -604,6 +661,50 @@ class CoralEngine {
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, this.W, this.H);
     }
+    ctx.restore();
+  }
+
+  _drawPlankton(ctx) {
+    ctx.save();
+    for (const pl of this.plankton) {
+      const px = pl.x + Math.sin(this.time * 0.5 + pl.phase) * 18;
+      const py = pl.y + Math.cos(this.time * 0.4 + pl.phase) * 10;
+      const glow = 0.35 + 0.35 * Math.sin(this.time * 2.2 + pl.phase);
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = pl.color;
+      ctx.shadowColor = pl.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(px, py, pl.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawKelpAndCorals(ctx) {
+    ctx.save();
+    for (const k of this.kelp) {
+      const sway = Math.sin(this.time * 1.4 + k.x * 0.02) * 18;
+      ctx.strokeStyle = k.color;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(k.x, 616);
+      ctx.quadraticCurveTo(k.x + sway, 616 - k.h * 0.55, k.x + sway * 1.3, 616 - k.h);
+      ctx.stroke();
+
+      // Bioluminescent bulb tip
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = "#4dffb8";
+      ctx.shadowColor = "#4dffb8";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(k.x + sway * 1.3, 616 - k.h, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
   }
 
   _drawGodRays(ctx) {
@@ -963,13 +1064,27 @@ class CoralEngine {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Helmet & glowing visor
+    // Helmet & glowing visor + light cone
     ctx.fillStyle = "#0e3145";
     ctx.beginPath();
     ctx.arc(cx, p.y + 12, 13, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = p.onRail ? "#ffb84d" : "#2cf6e8";
     ctx.stroke();
+
+    // Soft underwater headlamp cone
+    ctx.save();
+    const beamGrad = ctx.createLinearGradient(cx, p.y + 11, cx + p.facing * 95, p.y + 11);
+    beamGrad.addColorStop(0, "rgba(126, 249, 255, 0.22)");
+    beamGrad.addColorStop(1, "rgba(126, 249, 255, 0)");
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx + p.facing * 6, p.y + 8);
+    ctx.lineTo(cx + p.facing * 95, p.y - 16);
+    ctx.lineTo(cx + p.facing * 95, p.y + 38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 
     ctx.fillStyle = "#7ef9ff";
     ctx.shadowColor = "#2cf6e8";
