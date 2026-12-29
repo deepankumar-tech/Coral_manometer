@@ -40,6 +40,7 @@ class CoralEngine {
 
     // Dynamic runtime copies
     this.tanks = [];
+    this.nodes = [];
     this.platforms = [];
     this.barriers = [];
     this.chargePearls = [];
@@ -47,6 +48,9 @@ class CoralEngine {
     this.particles = [];
     this.balanced = false;
     this.wasBalanced = false;
+    this.criticalAlert = false;
+    this.railConflict = false;
+    this.conflictRails = new Set();
     this.warningTimer = 0;
     this.tideY = 700;
     this.tideClosed = false;
@@ -122,8 +126,8 @@ class CoralEngine {
   }
 
   _findNodeAt(x, y, radius) {
-    if (!this.level) return null;
-    for (const node of this.level.nodes) {
+    if (!this.nodes) return null;
+    for (const node of this.nodes) {
       const dx = x - node.x;
       const dy = y - node.y;
       if (Math.hypot(dx, dy) <= radius) return node;
@@ -137,12 +141,16 @@ class CoralEngine {
     this.level = src;
 
     this.tanks = src.tanks.map((t) => ({ ...t }));
+    this.nodes = src.nodes.map((n) => ({ ...n }));
     this.platforms = src.platforms.map((p) => ({ ...p }));
     this.barriers = src.barriers.map((b) => ({ ...b, open: false, alpha: 1 }));
     this.chargePearls = src.chargePearls.map((p) => ({ ...p, active: true, respawn: 0 }));
     this.particles = [];
     this.balanced = false;
     this.wasBalanced = false;
+    this.criticalAlert = false;
+    this.railConflict = false;
+    this.conflictRails = new Set();
     this.elapsed = 0;
     this.warningTimer = 0;
     this.tideY = src.tide.baseY;
@@ -172,7 +180,7 @@ class CoralEngine {
     const py = this.player.y + this.player.h / 2;
     let best = null;
     let bestDist = 96;
-    for (const node of this.level.nodes) {
+    for (const node of this.nodes) {
       const d = Math.hypot(px - node.x, py - node.y);
       if (d < bestDist) {
         bestDist = d;
@@ -191,6 +199,11 @@ class CoralEngine {
       this.audio.balanced();
       this._spawnBurst(node.x, node.y, "#4dffb8", 18);
       return;
+    }
+
+    // Venting/right-clicking also flips node polarity (+ <-> -) to resolve rail conflicts
+    if (isVent && (node.charge === "+" || node.charge === "-")) {
+      node.charge = node.charge === "+" ? "-" : "+";
     }
 
     const tank = this.tanks.find((t) => t.id === node.tankId);
@@ -232,6 +245,7 @@ class CoralEngine {
 
     this.elapsed += dt;
     this._updateTanks(dt);
+    this._updateRailConflicts();
     this._updateTide(dt);
     this._updateDynamicPlatforms(dt);
     this._updateBarriers(dt);
@@ -287,9 +301,10 @@ class CoralEngine {
       minP = Math.min(minP, t.pressure);
       maxP = Math.max(maxP, t.pressure);
       if (t.pressure < this.level.safeMin - 5 || t.pressure > this.level.safeMax + 5) {
+        this._spawnBurst(t.x, t.y, "#ff4466", 30);
         this._triggerGameOver(
-          "Seal Breach",
-          `${t.label} reached ${Math.round(t.pressure)} BAR — outside safe limits (${this.level.safeMin}–${this.level.safeMax} BAR).`
+          "Pressure Blowout",
+          `${t.label} reached ${Math.round(t.pressure)} BAR — exceeded blowout threshold (${this.level.safeMin - 5}–${this.level.safeMax + 5} BAR).`
         );
         return;
       }
@@ -297,6 +312,8 @@ class CoralEngine {
         warn = true;
       }
     }
+
+    this.criticalAlert = warn;
 
     if (warn) {
       this.warningTimer -= dt;
@@ -312,6 +329,29 @@ class CoralEngine {
       this._spawnBurst(this.level.exit.x + 30, this.level.exit.y + 45, "#4dffb8", 22);
     }
     this.wasBalanced = this.balanced;
+  }
+
+  _updateRailConflicts() {
+    this.conflictRails.clear();
+    const byRail = {};
+    for (const node of this.nodes) {
+      if (!node.railId || (node.charge !== "+" && node.charge !== "-")) continue;
+      if (!byRail[node.railId]) byRail[node.railId] = [];
+      byRail[node.railId].push(node.charge);
+    }
+    for (const [railId, charges] of Object.entries(byRail)) {
+      if (charges.length >= 2) {
+        const seen = new Set();
+        for (const c of charges) {
+          if (seen.has(c)) {
+            this.conflictRails.add(railId);
+            break;
+          }
+          seen.add(c);
+        }
+      }
+    }
+    this.railConflict = this.conflictRails.size > 0;
   }
 
   _updateTide(dt) {
@@ -428,23 +468,32 @@ class CoralEngine {
       }
     }
 
-    // Charged rail tracks (require suit charge!)
+    // Charged rail tracks (require suit charge & opposite node polarity!)
     for (const rail of this.level.rails) {
+      const conflicted = rail.id && this.conflictRails.has(rail.id);
       if (
-        p.charge > 4 &&
         p.x + p.w > rail.x &&
         p.x < rail.x + rail.w &&
         p.vy >= 0 &&
         prevBottom <= rail.y + 18 &&
         p.y + p.h >= rail.y
       ) {
-        p.y = rail.y - p.h;
-        p.vy = 0;
-        p.onGround = true;
-        p.onRail = true;
-        p.charge = Math.max(0, p.charge - rail.drainRate * dt);
-        if (Math.random() < 0.35) {
-          this._spawnBurst(p.x + p.w / 2, rail.y, "#2cf6e8", 1);
+        if (conflicted) {
+          p.vy = -290;
+          p.charge = Math.max(0, p.charge - 14);
+          this.audio.hurt();
+          this._spawnBurst(p.x + p.w / 2, rail.y, "#ff4466", 12);
+          continue;
+        }
+        if (p.charge > 4) {
+          p.y = rail.y - p.h;
+          p.vy = 0;
+          p.onGround = true;
+          p.onRail = true;
+          p.charge = Math.max(0, p.charge - rail.drainRate * dt);
+          if (Math.random() < 0.35) {
+            this._spawnBurst(p.x + p.w / 2, rail.y, "#2cf6e8", 1);
+          }
         }
       }
     }
@@ -546,6 +595,15 @@ class CoralEngine {
 
     this._drawBubbles(ctx);
     this._drawParticles(ctx);
+
+    if (this.criticalAlert) {
+      const pulse = 0.14 + 0.12 * Math.sin(this.time * 8);
+      const vg = ctx.createRadialGradient(this.W / 2, this.H / 2, 260, this.W / 2, this.H / 2, 760);
+      vg.addColorStop(0, "rgba(255, 68, 102, 0)");
+      vg.addColorStop(1, `rgba(255, 68, 102, ${pulse})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
   }
 
   _drawGodRays(ctx) {
@@ -727,7 +785,15 @@ class CoralEngine {
     ctx.fillStyle = this.balanced ? "#4dffb8" : "#90bac9";
     ctx.font = "bold 11px Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(this.balanced ? "U-TUBE EQUALIZED" : "EQUALIZE U-TUBE", (u.x1 + u.x2) / 2, u.bottomY + 26);
+    const deltaP = Math.abs(a.pressure - b.pressure);
+    const deltaH = (deltaP * 1.02).toFixed(1); // approx cm H2O head difference
+    ctx.fillText(
+      this.balanced
+        ? `U-TUBE EQUALIZED (ΔP: ${deltaP.toFixed(1)} BAR · Δh: ${deltaH} cm)`
+        : `ΔP: ${deltaP.toFixed(1)} BAR · Δh: ${deltaH} cm H₂O`,
+      (u.x1 + u.x2) / 2,
+      u.bottomY + 26
+    );
     ctx.restore();
   }
 
@@ -760,15 +826,23 @@ class CoralEngine {
 
   _drawRails(ctx) {
     for (const r of this.level.rails) {
+      const conflicted = r.id && this.conflictRails.has(r.id);
       ctx.save();
-      ctx.strokeStyle = this.player.charge > 4 ? "#2cf6e8" : "#ff5b77";
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = conflicted ? "#ff4466" : this.player.charge > 4 ? "#2cf6e8" : "#ff5b77";
+      ctx.lineWidth = conflicted ? 6 : 5;
       ctx.setLineDash([12, 6]);
-      ctx.lineDashOffset = -this.time * 40;
+      ctx.lineDashOffset = -this.time * (conflicted ? 80 : 40);
       ctx.beginPath();
       ctx.moveTo(r.x, r.y + 4);
       ctx.lineTo(r.x + r.w, r.y + 4);
       ctx.stroke();
+      ctx.setLineDash([]);
+      if (conflicted) {
+        ctx.fillStyle = "#ff6b84";
+        ctx.font = "bold 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("SAME-CHARGE CONFLICT", r.x + r.w / 2, r.y - 10);
+      }
       ctx.restore();
     }
   }
@@ -802,9 +876,10 @@ class CoralEngine {
   }
 
   _drawNodes(ctx) {
-    for (const node of this.level.nodes) {
+    for (const node of this.nodes) {
       const hovered = this.mouse.hoveredNode === node;
-      const color = node.kind === "equalizer" ? "#4dffb8" : "#2cf6e8";
+      const conflicted = node.railId && this.conflictRails.has(node.railId);
+      const color = conflicted ? "#ff4466" : node.kind === "equalizer" ? "#4dffb8" : node.charge === "-" ? "#ffb84d" : "#2cf6e8";
       ctx.save();
       ctx.translate(node.x, node.y);
       ctx.shadowColor = color;
@@ -822,12 +897,15 @@ class CoralEngine {
       ctx.font = "bold 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(node.label, 0, 0);
+      const chargeTag = node.charge === "+" || node.charge === "-" ? ` ${node.charge}` : "";
+      ctx.fillText(`${node.label}${chargeTag}`, 0, 0);
 
       if (hovered) {
         ctx.fillStyle = color;
         ctx.font = "bold 10px Segoe UI, sans-serif";
-        const hint = node.kind === "equalizer" ? "CLICK / E: EQUALIZE" : "L-CLICK/E: +  R-CLICK/Q: -";
+        const hint = node.kind === "equalizer"
+          ? "CLICK / E: EQUALIZE"
+          : "L-CLICK/E: PUMP  R-CLICK/Q: VENT + FLIP CHARGE";
         ctx.fillText(hint, 0, -32);
       }
       ctx.restore();

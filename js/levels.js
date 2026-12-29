@@ -36,6 +36,7 @@ window.CORAL_LEVELS = [
         pumpDelta: 8,
         ventDelta: -10,
         kind: "valve",
+        charge: "+",
       },
       {
         id: "valve-b",
@@ -46,6 +47,7 @@ window.CORAL_LEVELS = [
         pumpDelta: 10,
         ventDelta: -8,
         kind: "valve",
+        charge: "-",
       },
     ],
     platforms: [
@@ -97,10 +99,10 @@ window.CORAL_LEVELS = [
       { from: "B", to: "C", rate: 0.06 },
     ],
     nodes: [
-      { id: "valve-a2", label: "A", x: 180, y: 558, tankId: "A", pumpDelta: 9, ventDelta: -11, kind: "valve" },
-      { id: "valve-b2", label: "B", x: 525, y: 398, tankId: "B", pumpDelta: 11, ventDelta: -9, kind: "valve" },
-      { id: "valve-c2", label: "C", x: 925, y: 448, tankId: "C", pumpDelta: 9, ventDelta: -10, kind: "valve" },
-      { id: "valve-eq2", label: "EQ", x: 695, y: 558, tankId: "BALANCE", pumpDelta: 0, ventDelta: 0, kind: "equalizer" },
+      { id: "valve-a2", label: "A", x: 180, y: 558, tankId: "A", pumpDelta: 9, ventDelta: -11, kind: "valve", charge: "+", railId: "rail-1" },
+      { id: "valve-b2", label: "B", x: 525, y: 398, tankId: "B", pumpDelta: 11, ventDelta: -9, kind: "valve", charge: "+", railId: "rail-1" },
+      { id: "valve-c2", label: "C", x: 925, y: 448, tankId: "C", pumpDelta: 9, ventDelta: -10, kind: "valve", charge: "-", railId: "rail-2" },
+      { id: "valve-eq2", label: "EQ", x: 695, y: 558, tankId: "BALANCE", pumpDelta: 0, ventDelta: 0, kind: "equalizer", charge: "N" },
     ],
     platforms: [
       // Reef floor
@@ -119,10 +121,10 @@ window.CORAL_LEVELS = [
       { x: 1030, y: 250, w: 220, h: 30, kind: "coral" },
     ],
     rails: [
-      // Charged rail from left entry to center hub
-      { x: 225, y: 452, w: 190, h: 12, drainRate: 30 },
+      // Charged rail from left entry to center hub (shared by nodes A & B)
+      { id: "rail-1", x: 225, y: 452, w: 190, h: 12, drainRate: 30 },
       // High-altitude charged rail from elevator to exit ledge
-      { x: 810, y: 262, w: 220, h: 12, drainRate: 34 },
+      { id: "rail-2", x: 810, y: 262, w: 220, h: 12, drainRate: 34 },
     ],
     chargePearls: [
       { x: 190, y: 278 },
