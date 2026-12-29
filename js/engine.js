@@ -962,13 +962,28 @@ class CoralEngine {
       ctx.roundRect(p.x, p.y, p.w, p.h, 8);
       ctx.fill();
 
-      // Bioluminescent top rim
-      ctx.strokeStyle = p.kind === "dynamic" ? "#ffb84d" : "rgba(44, 246, 232, 0.55)";
-      ctx.lineWidth = 2.5;
+      // Bioluminescent glowing top rim
+      const rimColor = p.kind === "dynamic"
+        ? (this.balanced ? "#4dffb8" : "#ffb84d")
+        : "rgba(44, 246, 232, 0.65)";
+      ctx.strokeStyle = rimColor;
+      ctx.shadowColor = rimColor;
+      ctx.shadowBlur = p.kind === "dynamic" ? 14 : 7;
+      ctx.lineWidth = p.kind === "dynamic" ? 3 : 2.5;
       ctx.beginPath();
       ctx.moveTo(p.x + 6, p.y + 1);
       ctx.lineTo(p.x + p.w - 6, p.y + 1);
       ctx.stroke();
+
+      // Subtle animated thruster beacons on dynamic pressure-driven platforms
+      if (p.kind === "dynamic") {
+        const pulse = 0.45 + 0.45 * Math.sin(this.time * 5);
+        ctx.fillStyle = this.balanced ? `rgba(77, 255, 184, ${pulse})` : `rgba(255, 184, 77, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(p.x + 14, p.y + p.h - 6, 3.2, 0, Math.PI * 2);
+        ctx.arc(p.x + p.w - 14, p.y + p.h - 6, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
