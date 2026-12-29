@@ -369,6 +369,13 @@ html, body {
   background: rgba(44, 246, 232, 0.12);
 }
 
+.chip-btn.locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--text-dim);
+}
+
 .instructions-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

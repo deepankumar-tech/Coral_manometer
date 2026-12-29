@@ -341,6 +341,9 @@ class CoralEngine {
         b.open = this.balanced;
       } else if (b.condition === "tide") {
         b.open = !this.tideClosed;
+      } else if (b.condition === "moving") {
+        b.open = false;
+        b.x = b.baseX + Math.sin(this.time * b.speed) * b.rangeX;
       }
       const targetAlpha = b.open ? 0.14 : 1;
       b.alpha += (targetAlpha - b.alpha) * Math.min(1, dt * 5);
@@ -529,6 +532,7 @@ class CoralEngine {
 
     if (this.level) {
       this._drawPipesAndTanks(ctx);
+      this._drawUTube(ctx);
       this._drawPlatforms(ctx);
       this._drawRails(ctx);
       this._drawHazards(ctx);
@@ -656,6 +660,75 @@ class CoralEngine {
       ctx.fillText(`${Math.round(tank.pressure)}`, 0, 22);
       ctx.restore();
     }
+  }
+
+  _drawUTube(ctx) {
+    const u = this.level.uTube;
+    if (!u) return;
+    const a = this.tanks.find((t) => t.id === u.from);
+    const b = this.tanks.find((t) => t.id === u.to);
+    if (!a || !b) return;
+
+    const colW = 24;
+    const h = u.bottomY - u.topY;
+    const fracA = Math.max(0.05, Math.min(0.95, a.pressure / 100));
+    const fracB = Math.max(0.05, Math.min(0.95, b.pressure / 100));
+    const lvlA = u.bottomY - fracA * (h - 10);
+    const lvlB = u.bottomY - fracB * (h - 10);
+
+    ctx.save();
+    // Glass U-tube outline
+    ctx.lineWidth = colW + 6;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(44, 246, 232, 0.22)";
+    ctx.beginPath();
+    ctx.moveTo(u.x1, u.topY);
+    ctx.lineTo(u.x1, u.bottomY);
+    ctx.lineTo(u.x2, u.bottomY);
+    ctx.lineTo(u.x2, u.topY);
+    ctx.stroke();
+
+    // Inner dark cavity
+    ctx.lineWidth = colW;
+    ctx.strokeStyle = "rgba(3, 14, 24, 0.88)";
+    ctx.beginPath();
+    ctx.moveTo(u.x1, u.topY);
+    ctx.lineTo(u.x1, u.bottomY);
+    ctx.lineTo(u.x2, u.bottomY);
+    ctx.lineTo(u.x2, u.topY);
+    ctx.stroke();
+
+    // Animated bioluminescent fluid
+    const fluidColor = this.balanced ? "#4dffb8" : "#2cf6e8";
+    ctx.lineWidth = colW - 8;
+    ctx.strokeStyle = fluidColor;
+    ctx.shadowColor = fluidColor;
+    ctx.shadowBlur = this.balanced ? 18 : 8;
+    ctx.beginPath();
+    ctx.moveTo(u.x1, lvlA);
+    ctx.lineTo(u.x1, u.bottomY);
+    ctx.lineTo(u.x2, u.bottomY);
+    ctx.lineTo(u.x2, lvlB);
+    ctx.stroke();
+
+    // Equalization reference line
+    ctx.shadowBlur = 0;
+    const midY = (lvlA + lvlB) / 2;
+    ctx.strokeStyle = this.balanced ? "rgba(77,255,184,0.85)" : "rgba(255,255,255,0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(u.x1 - 24, midY);
+    ctx.lineTo(u.x2 + 24, midY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = this.balanced ? "#4dffb8" : "#90bac9";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(this.balanced ? "U-TUBE EQUALIZED" : "EQUALIZE U-TUBE", (u.x1 + u.x2) / 2, u.bottomY + 26);
+    ctx.restore();
   }
 
   _drawPlatforms(ctx) {

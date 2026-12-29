@@ -35,6 +35,8 @@
   const btnAudio = document.getElementById("btn-audio");
 
   const audio = new window.CoralAudio();
+  const UNLOCK_KEY = "coral_manometer_unlocked_level";
+  let unlockedLevel = Math.max(0, parseInt(localStorage.getItem(UNLOCK_KEY) || "0", 10) || 0);
   let selectedLevel = 0;
   let instructionsReturnState = "MENU";
 
@@ -48,8 +50,14 @@
   }
 
   function updateLevelSelectUI() {
+    const level2Locked = unlockedLevel < 1;
     btnSelect1.classList.toggle("active", selectedLevel === 0);
-    btnSelect2.classList.toggle("active", selectedLevel === 1);
+    btnSelect2.classList.toggle("active", selectedLevel === 1 && !level2Locked);
+    btnSelect2.disabled = level2Locked;
+    btnSelect2.classList.toggle("locked", level2Locked);
+    btnSelect2.textContent = level2Locked
+      ? "🔒 02 · Abyssal Conduit (Clear 01)"
+      : "02 · Abyssal Conduit";
   }
 
   function updateHUD(data) {
@@ -86,9 +94,14 @@
     },
     onRestart: () => restartLevel(),
     onLevelComplete: (level, elapsed) => {
+      if (level.id === 1 && unlockedLevel < 1) {
+        unlockedLevel = 1;
+        localStorage.setItem(UNLOCK_KEY, "1");
+        updateLevelSelectUI();
+      }
       hideAllOverlays();
       lcTitle.textContent = `Sector 0${level.id} Cleared`;
-      lcStats.textContent = `${level.name} equalized in ${elapsed.toFixed(1)}s. Airlock breached.`;
+      lcStats.textContent = `${level.name} equalized in ${elapsed.toFixed(1)}s. Sector 02 unlocked!`;
       overlays.levelComplete.classList.remove("hidden");
     },
     onVictory: (elapsed) => {
@@ -158,7 +171,11 @@
   document.getElementById("btn-inst-play").addEventListener("click", () => startGame(selectedLevel));
 
   btnSelect1.addEventListener("click", () => { selectedLevel = 0; updateLevelSelectUI(); });
-  btnSelect2.addEventListener("click", () => { selectedLevel = 1; updateLevelSelectUI(); });
+  btnSelect2.addEventListener("click", () => {
+    if (unlockedLevel < 1) return;
+    selectedLevel = 1;
+    updateLevelSelectUI();
+  });
 
   document.getElementById("btn-pause").addEventListener("click", () => {
     if (engine.state === "PLAYING") pauseGame();
@@ -183,6 +200,7 @@
   });
 
   // Load level 0 in background so menu shows a live bioluminescent reef
+  updateLevelSelectUI();
   engine.loadLevel(0);
 
   let lastTime = performance.now();

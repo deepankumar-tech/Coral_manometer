@@ -1,30 +1,36 @@
 /**
- * Two distinct, balanced single-screen levels for G1111: Coral Manometer.
+ * Two distinct, solvable single-screen levels for G1111: Coral Manometer.
  * Virtual coordinate space: 1280 x 720.
+ *
+ * Level 1: Two-node U-tube equalization, pressure-driven platforms, blowout prevention.
+ *          NO active calcifying tide barriers.
+ * Level 2: Multi-node manometer network (3 tanks), dual pressure-driven platforms,
+ *          rail charge restrictions, and active moving calcifying tide barriers.
  */
 window.CORAL_LEVELS = [
   {
     id: 1,
-    name: "Reef Equilibrium",
+    name: "U-Tube Sanctuary",
     sector: "01 / 02",
-    objective: "Equalize Tanks A & B (within 6 BAR) to dissolve the calcifying barrier and reach the Airlock.",
+    objective: "Equalize the two U-tube columns (Tanks A & B within 6 BAR) to lift the platforms and unlock the Airlock.",
     tolerance: 6,
     safeMin: 25,
     safeMax: 85,
-    spawn: { x: 110, y: 540 },
-    exit: { x: 1140, y: 205, w: 64, h: 95 },
+    uTube: { from: "A", to: "B", x1: 310, x2: 530, topY: 96, bottomY: 205 },
+    spawn: { x: 105, y: 540 },
+    exit: { x: 1125, y: 215, w: 68, h: 95 },
     tanks: [
-      { id: "A", label: "Tank A", x: 170, y: 150, pressure: 74, drift: 0.35, color: "#2cf6e8" },
-      { id: "B", label: "Tank B", x: 640, y: 135, pressure: 32, drift: -0.25, color: "#ff7e88" },
+      { id: "A", label: "Tank A", x: 220, y: 148, pressure: 76, drift: 0.30, color: "#2cf6e8" },
+      { id: "B", label: "Tank B", x: 620, y: 148, pressure: 30, drift: -0.22, color: "#ff7e88" },
     ],
     links: [
-      { from: "A", to: "B", rate: 0.08 },
+      { from: "A", to: "B", rate: 0.05 },
     ],
     nodes: [
       {
         id: "valve-a",
         label: "A",
-        x: 280,
+        x: 265,
         y: 558,
         tankId: "A",
         pumpDelta: 8,
@@ -34,58 +40,39 @@ window.CORAL_LEVELS = [
       {
         id: "valve-b",
         label: "B",
-        x: 560,
-        y: 418,
+        x: 645,
+        y: 448,
         tankId: "B",
         pumpDelta: 10,
         ventDelta: -8,
         kind: "valve",
       },
-      {
-        id: "valve-ab",
-        label: "A⇄B",
-        x: 840,
-        y: 558,
-        tankId: "BALANCE",
-        pumpDelta: 0,
-        ventDelta: 0,
-        kind: "equalizer",
-      },
     ],
     platforms: [
       // Reef floor
       { x: 0, y: 610, w: 1280, h: 110, kind: "coral" },
-      // Left ledge
-      { x: 60, y: 470, w: 220, h: 28, kind: "coral" },
-      // Center raised ledge (valve B)
-      { x: 430, y: 470, w: 240, h: 28, kind: "coral" },
-      // Dynamic buoyancy platform driven by average tank pressure
-      { x: 740, y: 390, w: 160, h: 24, kind: "dynamic", baseY: 440, minY: 290, maxY: 495, tankId: "B" },
-      // Exit upper ledge
-      { x: 1010, y: 300, w: 230, h: 30, kind: "coral" },
-      // Right stepping stone
-      { x: 930, y: 470, w: 160, h: 26, kind: "coral" },
+      // Left starting shelf
+      { x: 75, y: 495, w: 200, h: 26, kind: "coral" },
+      // Pressure-driven platform #1 (driven by Tank A)
+      { x: 325, y: 440, w: 155, h: 24, kind: "dynamic", baseY: 460, minY: 360, maxY: 515, tankId: "A" },
+      // Center coral deck with Valve B
+      { x: 525, y: 500, w: 245, h: 26, kind: "coral" },
+      // Pressure-driven platform #2 (driven by Tank B, leads to exit)
+      { x: 825, y: 390, w: 155, h: 24, kind: "dynamic", baseY: 430, minY: 305, maxY: 485, tankId: "B" },
+      // Exit upper ledge (no calcifying barrier in Level 1!)
+      { x: 1020, y: 310, w: 230, h: 30, kind: "coral" },
     ],
-    rails: [
-      // Rail track bridging left ledge to center ledge (drains suit rail charge)
-      { x: 280, y: 468, w: 150, h: 12, drainRate: 28 },
-    ],
-    chargePearls: [
-      { x: 140, y: 430 },
-      { x: 635, y: 430 },
-    ],
-    barriers: [
-      // Calcifying tide barrier blocking the exit ledge until tanks are equalized
-      { x: 1045, y: 190, w: 26, h: 112, condition: "balanced", label: "CALCIFIED" },
-    ],
+    rails: [],
+    chargePearls: [],
+    // Level 1 intentionally has NO active calcifying tide barriers
+    barriers: [],
     hazards: [
-      // Thermal vent on floor between center and right
-      { x: 675, y: 582, w: 100, h: 28, kind: "vent", damage: 22 },
+      { x: 785, y: 584, w: 120, h: 26, kind: "vent", damage: 20 },
     ],
     tide: {
-      baseY: 690,
-      amplitude: 28,
-      speed: 0.9,
+      baseY: 695,
+      amplitude: 14,
+      speed: 0.65,
       active: false,
     },
   },
@@ -93,58 +80,71 @@ window.CORAL_LEVELS = [
     id: 2,
     name: "Abyssal Conduit",
     sector: "02 / 02",
-    objective: "Balance Tanks A, B & C (within 5 BAR), survive the rising tide, and cross the charged conduit to the Airlock.",
+    objective: "Balance Tanks A, B & C (within 5 BAR), manage rail charge, and dodge moving calcifying tide barriers to reach the Airlock.",
     tolerance: 5,
     safeMin: 25,
     safeMax: 85,
-    spawn: { x: 95, y: 540 },
-    exit: { x: 1150, y: 175, w: 64, h: 95 },
+    uTube: null,
+    spawn: { x: 85, y: 410 },
+    exit: { x: 1150, y: 155, w: 66, h: 95 },
     tanks: [
-      { id: "A", label: "Tank A", x: 190, y: 128, pressure: 78, drift: 0.48, color: "#2cf6e8" },
-      { id: "B", label: "Tank B", x: 520, y: 120, pressure: 30, drift: -0.38, color: "#ffb84d" },
-      { id: "C", label: "Tank C", x: 850, y: 128, pressure: 62, drift: 0.30, color: "#ff7e88" },
+      { id: "A", label: "Tank A", x: 195, y: 124, pressure: 79, drift: 0.45, color: "#2cf6e8" },
+      { id: "B", label: "Tank B", x: 525, y: 116, pressure: 29, drift: -0.36, color: "#ffb84d" },
+      { id: "C", label: "Tank C", x: 855, y: 124, pressure: 63, drift: 0.28, color: "#ff7e88" },
     ],
     links: [
       { from: "A", to: "B", rate: 0.06 },
       { from: "B", to: "C", rate: 0.06 },
     ],
     nodes: [
-      { id: "valve-a2", label: "A", x: 220, y: 558, tankId: "A", pumpDelta: 9, ventDelta: -11, kind: "valve" },
-      { id: "valve-b2", label: "B", x: 530, y: 398, tankId: "B", pumpDelta: 11, ventDelta: -9, kind: "valve" },
-      { id: "valve-c2", label: "C", x: 920, y: 458, tankId: "C", pumpDelta: 9, ventDelta: -10, kind: "valve" },
-      { id: "valve-eq2", label: "EQ", x: 710, y: 558, tankId: "BALANCE", pumpDelta: 0, ventDelta: 0, kind: "equalizer" },
+      { id: "valve-a2", label: "A", x: 180, y: 558, tankId: "A", pumpDelta: 9, ventDelta: -11, kind: "valve" },
+      { id: "valve-b2", label: "B", x: 525, y: 398, tankId: "B", pumpDelta: 11, ventDelta: -9, kind: "valve" },
+      { id: "valve-c2", label: "C", x: 925, y: 448, tankId: "C", pumpDelta: 9, ventDelta: -10, kind: "valve" },
+      { id: "valve-eq2", label: "EQ", x: 695, y: 558, tankId: "BALANCE", pumpDelta: 0, ventDelta: 0, kind: "equalizer" },
     ],
     platforms: [
+      // Reef floor
       { x: 0, y: 610, w: 1280, h: 110, kind: "coral" },
-      { x: 60, y: 470, w: 190, h: 26, kind: "coral" },
-      { x: 430, y: 450, w: 200, h: 26, kind: "coral" },
+      // Elevated left entry deck
+      { x: 40, y: 465, w: 185, h: 26, kind: "coral" },
+      // Upper-left recharge shelf
+      { x: 145, y: 315, w: 155, h: 24, kind: "coral" },
+      // Center valve hub
+      { x: 415, y: 450, w: 220, h: 26, kind: "coral" },
       // Dynamic elevator driven by Tank B
-      { x: 650, y: 360, w: 150, h: 24, kind: "dynamic", baseY: 420, minY: 265, maxY: 480, tankId: "B" },
-      { x: 850, y: 510, w: 170, h: 26, kind: "coral" },
-      { x: 1020, y: 270, w: 220, h: 30, kind: "coral" },
-      { x: 140, y: 325, w: 165, h: 24, kind: "coral" },
+      { x: 665, y: 365, w: 145, h: 24, kind: "dynamic", baseY: 420, minY: 255, maxY: 485, tankId: "B" },
+      // Right lower node platform (Tank C)
+      { x: 845, y: 500, w: 180, h: 26, kind: "coral" },
+      // Exit upper ledge
+      { x: 1030, y: 250, w: 220, h: 30, kind: "coral" },
     ],
     rails: [
-      { x: 250, y: 452, w: 180, h: 12, drainRate: 30 },
-      { x: 800, y: 276, w: 220, h: 12, drainRate: 32 },
+      // Charged rail from left entry to center hub
+      { x: 225, y: 452, w: 190, h: 12, drainRate: 30 },
+      // High-altitude charged rail from elevator to exit ledge
+      { x: 810, y: 262, w: 220, h: 12, drainRate: 34 },
     ],
     chargePearls: [
-      { x: 190, y: 288 },
-      { x: 590, y: 412 },
-      { x: 960, y: 472 },
+      { x: 190, y: 278 },
+      { x: 605, y: 412 },
+      { x: 965, y: 462 },
     ],
     barriers: [
-      { x: 1055, y: 160, w: 26, h: 112, condition: "balanced", label: "CALCIFIED" },
-      { x: 830, y: 400, w: 22, h: 112, condition: "tide", label: "TIDE GATE" },
+      // Static calcifying seal guarding the exit until balanced
+      { x: 1062, y: 140, w: 24, h: 112, condition: "balanced", label: "CALCIFIED" },
+      // Active moving calcifying tide barrier sweeping horizontally across the center deck
+      { x: 450, y: 350, w: 24, h: 100, condition: "moving", baseX: 525, rangeX: 110, speed: 1.5, label: "MOVING TIDE" },
+      // Active moving vertical tide gate near Tank C
+      { x: 840, y: 390, w: 22, h: 110, condition: "tide", label: "TIDE GATE" },
     ],
     hazards: [
-      { x: 350, y: 582, w: 130, h: 28, kind: "vent", damage: 24 },
-      { x: 785, y: 582, w: 120, h: 28, kind: "vent", damage: 24 },
+      { x: 310, y: 582, w: 140, h: 28, kind: "vent", damage: 24 },
+      { x: 775, y: 582, w: 130, h: 28, kind: "vent", damage: 24 },
     ],
     tide: {
-      baseY: 595,
-      amplitude: 52,
-      speed: 1.05,
+      baseY: 590,
+      amplitude: 56,
+      speed: 1.1,
       active: true,
     },
   },
