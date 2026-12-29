@@ -1,0 +1,873 @@
+/**
+ * G1111: Coral Manometer - Core Game Engine & Renderer
+ * Handles physics, AABB collisions, linked tank pressure simulation,
+ * rail charge restrictions, calcifying tide barriers, particles, and rendering.
+ */
+class CoralEngine {
+  constructor(canvas, audio, callbacks) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.audio = audio;
+    this.callbacks = callbacks || {};
+
+    this.W = 1280;
+    this.H = 720;
+    this.time = 0;
+
+    this.levelIndex = 0;
+    this.level = null;
+    this.state = "MENU"; // MENU, INSTRUCTIONS, PLAYING, PAUSED, LEVEL_COMPLETE, VICTORY, GAME_OVER
+
+    // Player physics state
+    this.player = {
+      x: 100,
+      y: 500,
+      w: 32,
+      h: 46,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: false,
+      onRail: false,
+      charge: 100,
+      hull: 100,
+      invuln: 0,
+      bobPhase: 0,
+    };
+
+    this.keys = new Set();
+    this.mouse = { x: 0, y: 0, hoveredNode: null };
+
+    // Dynamic runtime copies
+    this.tanks = [];
+    this.platforms = [];
+    this.barriers = [];
+    this.chargePearls = [];
+    this.bubbles = [];
+    this.particles = [];
+    this.balanced = false;
+    this.wasBalanced = false;
+    this.warningTimer = 0;
+    this.tideY = 700;
+    this.tideClosed = false;
+    this.elapsed = 0;
+
+    this._initAmbientBubbles();
+    this._bindInputs();
+  }
+
+  _initAmbientBubbles() {
+    this.bubbles = [];
+    for (let i = 0; i < 42; i++) {
+      this.bubbles.push({
+        x: Math.random() * this.W,
+        y: Math.random() * this.H,
+        r: 1.5 + Math.random() * 4.5,
+        speed: 14 + Math.random() * 34,
+        drift: Math.random() * Math.PI * 2,
+        alpha: 0.14 + Math.random() * 0.28,
+      });
+    }
+  }
+
+  _bindInputs() {
+    window.addEventListener("keydown", (e) => {
+      const code = e.code;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+        e.preventDefault();
+      }
+      this.keys.add(code);
+
+      if (code === "KeyP" || code === "Escape") {
+        if (this.callbacks.onPauseToggle) this.callbacks.onPauseToggle();
+      } else if (code === "KeyR" && this.state === "PLAYING") {
+        if (this.callbacks.onRestart) this.callbacks.onRestart();
+      } else if ((code === "KeyE" || code === "KeyF") && this.state === "PLAYING") {
+        this.interactNearestNode(false);
+      } else if (code === "KeyQ" && this.state === "PLAYING") {
+        this.interactNearestNode(true);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.code);
+    });
+
+    this.canvas.addEventListener("mousemove", (e) => {
+      const pt = this._toCanvasCoords(e);
+      this.mouse.x = pt.x;
+      this.mouse.y = pt.y;
+      this.mouse.hoveredNode = this._findNodeAt(pt.x, pt.y, 38);
+    });
+
+    this.canvas.addEventListener("mousedown", (e) => {
+      this.audio.unlock();
+      if (this.state !== "PLAYING") return;
+      const pt = this._toCanvasCoords(e);
+      const node = this._findNodeAt(pt.x, pt.y, 44);
+      if (node) {
+        this.activateNode(node, e.button === 2);
+      }
+    });
+
+    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  _toCanvasCoords(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * this.W,
+      y: ((e.clientY - rect.top) / rect.height) * this.H,
+    };
+  }
+
+  _findNodeAt(x, y, radius) {
+    if (!this.level) return null;
+    for (const node of this.level.nodes) {
+      const dx = x - node.x;
+      const dy = y - node.y;
+      if (Math.hypot(dx, dy) <= radius) return node;
+    }
+    return null;
+  }
+
+  loadLevel(index) {
+    this.levelIndex = Math.max(0, Math.min(window.CORAL_LEVELS.length - 1, index));
+    const src = window.CORAL_LEVELS[this.levelIndex];
+    this.level = src;
+
+    this.tanks = src.tanks.map((t) => ({ ...t }));
+    this.platforms = src.platforms.map((p) => ({ ...p }));
+    this.barriers = src.barriers.map((b) => ({ ...b, open: false, alpha: 1 }));
+    this.chargePearls = src.chargePearls.map((p) => ({ ...p, active: true, respawn: 0 }));
+    this.particles = [];
+    this.balanced = false;
+    this.wasBalanced = false;
+    this.elapsed = 0;
+    this.warningTimer = 0;
+    this.tideY = src.tide.baseY;
+    this.tideClosed = false;
+
+    this.player.x = src.spawn.x;
+    this.player.y = src.spawn.y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.facing = 1;
+    this.player.onGround = false;
+    this.player.onRail = false;
+    this.player.charge = 100;
+    this.player.hull = 100;
+    this.player.invuln = 0;
+
+    this._emitHUD();
+  }
+
+  setState(newState) {
+    this.state = newState;
+  }
+
+  interactNearestNode(isVent) {
+    if (!this.level) return;
+    const px = this.player.x + this.player.w / 2;
+    const py = this.player.y + this.player.h / 2;
+    let best = null;
+    let bestDist = 96;
+    for (const node of this.level.nodes) {
+      const d = Math.hypot(px - node.x, py - node.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = node;
+      }
+    }
+    if (best) this.activateNode(best, isVent);
+  }
+
+  activateNode(node, isVent) {
+    if (node.kind === "equalizer") {
+      const avg = this.tanks.reduce((s, t) => s + t.pressure, 0) / this.tanks.length;
+      this.tanks.forEach((t) => {
+        t.pressure += (avg - t.pressure) * 0.55;
+      });
+      this.audio.balanced();
+      this._spawnBurst(node.x, node.y, "#4dffb8", 18);
+      return;
+    }
+
+    const tank = this.tanks.find((t) => t.id === node.tankId);
+    if (!tank) return;
+    const delta = isVent ? node.ventDelta : node.pumpDelta;
+    tank.pressure = Math.max(0, Math.min(100, tank.pressure + delta));
+    if (isVent) {
+      this.audio.vent();
+      this._spawnBurst(node.x, node.y, "#ff7e88", 12);
+    } else {
+      this.audio.pump();
+      this._spawnBurst(node.x, node.y, "#2cf6e8", 12);
+    }
+  }
+
+  _spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * 110;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 25,
+        r: 2 + Math.random() * 3.5,
+        life: 0.4 + Math.random() * 0.45,
+        maxLife: 0.85,
+        color,
+      });
+    }
+  }
+
+  update(dt) {
+    this.time += dt;
+    this._updateAmbientBubbles(dt);
+    this._updateParticles(dt);
+
+    if (this.state !== "PLAYING" || !this.level) return;
+
+    this.elapsed += dt;
+    this._updateTanks(dt);
+    this._updateTide(dt);
+    this._updateDynamicPlatforms(dt);
+    this._updateBarriers(dt);
+    this._updatePearls(dt);
+    this._updatePlayer(dt);
+    this._checkExitAndHazards(dt);
+    this._emitHUD();
+  }
+
+  _updateAmbientBubbles(dt) {
+    for (const b of this.bubbles) {
+      b.y -= b.speed * dt;
+      b.x += Math.sin(this.time * 0.9 + b.drift) * 10 * dt;
+      if (b.y < -12) {
+        b.y = this.H + 12;
+        b.x = Math.random() * this.W;
+      }
+    }
+  }
+
+  _updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy -= 18 * dt; // subtle buoyancy
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  _updateTanks(dt) {
+    // Natural drift
+    for (const t of this.tanks) {
+      t.pressure += t.drift * dt;
+    }
+    // Linked equalization conduit flow
+    for (const link of this.level.links) {
+      const a = this.tanks.find((t) => t.id === link.from);
+      const b = this.tanks.find((t) => t.id === link.to);
+      if (a && b) {
+        const diff = a.pressure - b.pressure;
+        const flow = diff * link.rate * dt;
+        a.pressure -= flow;
+        b.pressure += flow;
+      }
+    }
+    // Check safety limits & equalization
+    let minP = Infinity;
+    let maxP = -Infinity;
+    let warn = false;
+    for (const t of this.tanks) {
+      minP = Math.min(minP, t.pressure);
+      maxP = Math.max(maxP, t.pressure);
+      if (t.pressure < this.level.safeMin - 5 || t.pressure > this.level.safeMax + 5) {
+        this._triggerGameOver(
+          "Seal Breach",
+          `${t.label} reached ${Math.round(t.pressure)} BAR — outside safe limits (${this.level.safeMin}–${this.level.safeMax} BAR).`
+        );
+        return;
+      }
+      if (t.pressure < this.level.safeMin + 5 || t.pressure > this.level.safeMax - 5) {
+        warn = true;
+      }
+    }
+
+    if (warn) {
+      this.warningTimer -= dt;
+      if (this.warningTimer <= 0) {
+        this.audio.warning();
+        this.warningTimer = 1.4;
+      }
+    }
+
+    this.balanced = (maxP - minP) <= this.level.tolerance;
+    if (this.balanced && !this.wasBalanced) {
+      this.audio.balanced();
+      this._spawnBurst(this.level.exit.x + 30, this.level.exit.y + 45, "#4dffb8", 22);
+    }
+    this.wasBalanced = this.balanced;
+  }
+
+  _updateTide(dt) {
+    const tide = this.level.tide;
+    if (tide.active) {
+      this.tideY = tide.baseY - Math.sin(this.time * tide.speed) * tide.amplitude;
+      this.tideClosed = Math.sin(this.time * tide.speed) > 0.45;
+    } else {
+      this.tideY = tide.baseY + Math.sin(this.time * 0.7) * 8;
+      this.tideClosed = false;
+    }
+  }
+
+  _updateDynamicPlatforms(dt) {
+    for (const p of this.platforms) {
+      if (p.kind !== "dynamic") continue;
+      const tank = this.tanks.find((t) => t.id === p.tankId);
+      const ratio = tank ? Math.max(0, Math.min(1, (tank.pressure - 20) / 70)) : 0.5;
+      const targetY = p.maxY - ratio * (p.maxY - p.minY);
+      p.y += (targetY - p.y) * Math.min(1, dt * 3.5);
+    }
+  }
+
+  _updateBarriers(dt) {
+    for (const b of this.barriers) {
+      if (b.condition === "balanced") {
+        b.open = this.balanced;
+      } else if (b.condition === "tide") {
+        b.open = !this.tideClosed;
+      }
+      const targetAlpha = b.open ? 0.14 : 1;
+      b.alpha += (targetAlpha - b.alpha) * Math.min(1, dt * 5);
+    }
+  }
+
+  _updatePearls(dt) {
+    const px = this.player.x + this.player.w / 2;
+    const py = this.player.y + this.player.h / 2;
+    for (const pearl of this.chargePearls) {
+      if (!pearl.active) {
+        pearl.respawn -= dt;
+        if (pearl.respawn <= 0) pearl.active = true;
+        continue;
+      }
+      if (Math.hypot(px - pearl.x, py - pearl.y) < 32) {
+        pearl.active = false;
+        pearl.respawn = 6;
+        this.player.charge = 100;
+        this.audio.charge();
+        this._spawnBurst(pearl.x, pearl.y, "#2cf6e8", 14);
+      }
+    }
+  }
+
+  _updatePlayer(dt) {
+    const p = this.player;
+    if (p.invuln > 0) p.invuln -= dt;
+
+    const moveLeft = this.keys.has("KeyA") || this.keys.has("ArrowLeft");
+    const moveRight = this.keys.has("KeyD") || this.keys.has("ArrowRight");
+    const jumpPressed = this.keys.has("Space") || this.keys.has("KeyW") || this.keys.has("ArrowUp");
+
+    const speed = p.onRail ? 330 : 255;
+    let targetVx = 0;
+    if (moveLeft) { targetVx = -speed; p.facing = -1; }
+    if (moveRight) { targetVx = speed; p.facing = 1; }
+    p.vx += (targetVx - p.vx) * Math.min(1, dt * 14);
+
+    if (jumpPressed && p.onGround) {
+      p.vy = -515;
+      p.onGround = false;
+      this.audio.jump();
+      this._spawnBurst(p.x + p.w / 2, p.y + p.h, "#7ef9ff", 7);
+    }
+
+    // Underwater slightly buoyant gravity
+    p.vy += 1080 * dt;
+    if (p.vy > 620) p.vy = 620;
+
+    // Horizontal move + barrier collision
+    p.x += p.vx * dt;
+    if (p.x < 8) p.x = 8;
+    if (p.x + p.w > this.W - 8) p.x = this.W - 8 - p.w;
+
+    for (const b of this.barriers) {
+      if (b.open) continue;
+      if (this._overlap(p.x, p.y, p.w, p.h, b.x, b.y, b.w, b.h)) {
+        if (p.vx > 0) p.x = b.x - p.w;
+        else if (p.vx < 0) p.x = b.x + b.w;
+        p.vx = 0;
+      }
+    }
+
+    // Vertical move + platform collision
+    const prevBottom = p.y + p.h;
+    p.y += p.vy * dt;
+    p.onGround = false;
+    p.onRail = false;
+
+    for (const plat of this.platforms) {
+      if (
+        p.x + p.w > plat.x + 2 &&
+        p.x < plat.x + plat.w - 2 &&
+        p.vy >= 0 &&
+        prevBottom <= plat.y + 18 &&
+        p.y + p.h >= plat.y
+      ) {
+        p.y = plat.y - p.h;
+        p.vy = 0;
+        p.onGround = true;
+      }
+    }
+
+    // Charged rail tracks (require suit charge!)
+    for (const rail of this.level.rails) {
+      if (
+        p.charge > 4 &&
+        p.x + p.w > rail.x &&
+        p.x < rail.x + rail.w &&
+        p.vy >= 0 &&
+        prevBottom <= rail.y + 18 &&
+        p.y + p.h >= rail.y
+      ) {
+        p.y = rail.y - p.h;
+        p.vy = 0;
+        p.onGround = true;
+        p.onRail = true;
+        p.charge = Math.max(0, p.charge - rail.drainRate * dt);
+        if (Math.random() < 0.35) {
+          this._spawnBurst(p.x + p.w / 2, rail.y, "#2cf6e8", 1);
+        }
+      }
+    }
+
+    if (p.onGround && !p.onRail) {
+      p.charge = Math.min(100, p.charge + 24 * dt);
+    }
+
+    if (p.y > this.H + 40) {
+      this._triggerGameOver("Lost in the Trench", "You slipped below the reef platform.");
+    }
+  }
+
+  _checkExitAndHazards(dt) {
+    const p = this.player;
+    // Hazards
+    for (const h of this.level.hazards) {
+      if (this._overlap(p.x, p.y, p.w, p.h, h.x, h.y, h.w, h.h) && p.invuln <= 0) {
+        p.hull = Math.max(0, p.hull - h.damage);
+        p.vy = -380;
+        p.invuln = 1.05;
+        this.audio.hurt();
+        this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, "#ff4466", 16);
+        if (p.hull <= 0) {
+          this._triggerGameOver("Hull Ruptured", "Thermal vent damage collapsed your dive suit.");
+          return;
+        }
+      }
+    }
+
+    // Exit Airlock
+    const ex = this.level.exit;
+    if (this.balanced && this._overlap(p.x, p.y, p.w, p.h, ex.x, ex.y, ex.w, ex.h)) {
+      this.audio.victory();
+      if (this.levelIndex < window.CORAL_LEVELS.length - 1) {
+        this.state = "LEVEL_COMPLETE";
+        if (this.callbacks.onLevelComplete) this.callbacks.onLevelComplete(this.level, this.elapsed);
+      } else {
+        this.state = "VICTORY";
+        if (this.callbacks.onVictory) this.callbacks.onVictory(this.elapsed);
+      }
+    }
+  }
+
+  _triggerGameOver(title, reason) {
+    this.audio.fail();
+    this.state = "GAME_OVER";
+    if (this.callbacks.onGameOver) this.callbacks.onGameOver(title, reason);
+  }
+
+  _overlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
+  _emitHUD() {
+    if (!this.callbacks.onHUDUpdate || !this.level) return;
+    this.callbacks.onHUDUpdate({
+      level: this.level,
+      tanks: this.tanks,
+      charge: this.player.charge,
+      hull: this.player.hull,
+      balanced: this.balanced,
+      safeMin: this.level.safeMin,
+      safeMax: this.level.safeMax,
+    });
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.W, this.H);
+
+    // 1. Deep-sea bioluminescent gradient backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, this.H);
+    bg.addColorStop(0, "#072844");
+    bg.addColorStop(0.55, "#05192b");
+    bg.addColorStop(1, "#020c16");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, this.W, this.H);
+
+    // 2. Caustic god-rays
+    this._drawGodRays(ctx);
+
+    // 3. Ambient coral silhouettes
+    this._drawBackdropCorals(ctx);
+
+    if (this.level) {
+      this._drawPipesAndTanks(ctx);
+      this._drawPlatforms(ctx);
+      this._drawRails(ctx);
+      this._drawHazards(ctx);
+      this._drawPearls(ctx);
+      this._drawNodes(ctx);
+      this._drawBarriers(ctx);
+      this._drawExitAirlock(ctx);
+      this._drawPlayer(ctx);
+      this._drawTideOverlay(ctx);
+    }
+
+    this._drawBubbles(ctx);
+    this._drawParticles(ctx);
+  }
+
+  _drawGodRays(ctx) {
+    ctx.save();
+    for (let i = 0; i < 5; i++) {
+      const x = 140 + i * 260 + Math.sin(this.time * 0.35 + i) * 35;
+      const g = ctx.createLinearGradient(x, 0, x - 90, this.H);
+      g.addColorStop(0, "rgba(44, 246, 232, 0.08)");
+      g.addColorStop(1, "rgba(44, 246, 232, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - 45, 0);
+      ctx.lineTo(x + 65, 0);
+      ctx.lineTo(x - 40, this.H);
+      ctx.lineTo(x - 190, this.H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawBackdropCorals(ctx) {
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 34, 52, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(0, 620);
+    ctx.lineTo(140, 520);
+    ctx.lineTo(290, 590);
+    ctx.lineTo(480, 495);
+    ctx.lineTo(680, 575);
+    ctx.lineTo(920, 480);
+    ctx.lineTo(1140, 555);
+    ctx.lineTo(1280, 500);
+    ctx.lineTo(1280, 720);
+    ctx.lineTo(0, 720);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawPipesAndTanks(ctx) {
+    // Draw linking conduits
+    for (const link of this.level.links) {
+      const a = this.tanks.find((t) => t.id === link.from);
+      const b = this.tanks.find((t) => t.id === link.to);
+      if (!a || !b) continue;
+      ctx.save();
+      ctx.strokeStyle = this.balanced ? "rgba(77, 255, 184, 0.55)" : "rgba(44, 246, 232, 0.3)";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Flow pulse
+      const t = (this.time * 0.7) % 1;
+      const fx = a.x + (b.x - a.x) * t;
+      const fy = a.y + (b.y - a.y) * t;
+      ctx.fillStyle = this.balanced ? "#4dffb8" : "#2cf6e8";
+      ctx.beginPath();
+      ctx.arc(fx, fy, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw manometer gauges for each tank
+    for (const tank of this.tanks) {
+      const r = 42;
+      ctx.save();
+      ctx.translate(tank.x, tank.y);
+
+      // Outer brass/coral rim
+      ctx.fillStyle = "rgba(5, 22, 36, 0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      const warn = tank.pressure < this.level.safeMin + 5 || tank.pressure > this.level.safeMax - 5;
+      ctx.strokeStyle = warn ? "#ff5b77" : tank.color;
+      ctx.stroke();
+
+      // Pressure arc
+      const startA = Math.PI * 0.75;
+      const endA = Math.PI * 2.25;
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, startA, endA);
+      ctx.stroke();
+
+      const frac = Math.max(0, Math.min(1, tank.pressure / 100));
+      ctx.strokeStyle = warn ? "#ff5b77" : this.balanced ? "#4dffb8" : tank.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 6, startA, startA + (endA - startA) * frac);
+      ctx.stroke();
+
+      // Needle
+      const needleA = startA + (endA - startA) * frac;
+      ctx.strokeStyle = "#e8f8fb";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(needleA) * (r - 12), Math.sin(needleA) * (r - 12));
+      ctx.stroke();
+
+      ctx.fillStyle = "#e8f8fb";
+      ctx.font = "bold 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tank.label, 0, -10);
+      ctx.fillStyle = warn ? "#ff7b90" : tank.color;
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.fillText(`${Math.round(tank.pressure)}`, 0, 22);
+      ctx.restore();
+    }
+  }
+
+  _drawPlatforms(ctx) {
+    for (const p of this.platforms) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+      if (p.kind === "dynamic") {
+        grad.addColorStop(0, "#1c8f9c");
+        grad.addColorStop(1, "#0b3648");
+      } else {
+        grad.addColorStop(0, "#164963");
+        grad.addColorStop(1, "#0a2233");
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+      ctx.fill();
+
+      // Bioluminescent top rim
+      ctx.strokeStyle = p.kind === "dynamic" ? "#ffb84d" : "rgba(44, 246, 232, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 6, p.y + 1);
+      ctx.lineTo(p.x + p.w - 6, p.y + 1);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawRails(ctx) {
+    for (const r of this.level.rails) {
+      ctx.save();
+      ctx.strokeStyle = this.player.charge > 4 ? "#2cf6e8" : "#ff5b77";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 6]);
+      ctx.lineDashOffset = -this.time * 40;
+      ctx.beginPath();
+      ctx.moveTo(r.x, r.y + 4);
+      ctx.lineTo(r.x + r.w, r.y + 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawHazards(ctx) {
+    for (const h of this.level.hazards) {
+      ctx.save();
+      const pulse = 0.65 + 0.35 * Math.sin(this.time * 6);
+      const grad = ctx.createLinearGradient(h.x, h.y + h.h, h.x, h.y - 16);
+      grad.addColorStop(0, "rgba(255, 68, 102, 0.92)");
+      grad.addColorStop(1, `rgba(255, 160, 77, ${0.18 * pulse})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(h.x, h.y - 8, h.w, h.h + 8);
+      ctx.restore();
+    }
+  }
+
+  _drawPearls(ctx) {
+    for (const pearl of this.chargePearls) {
+      if (!pearl.active) continue;
+      const py = pearl.y + Math.sin(this.time * 3 + pearl.x) * 4;
+      ctx.save();
+      ctx.shadowColor = "#2cf6e8";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#b8ffff";
+      ctx.beginPath();
+      ctx.arc(pearl.x, py, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawNodes(ctx) {
+    for (const node of this.level.nodes) {
+      const hovered = this.mouse.hoveredNode === node;
+      const color = node.kind === "equalizer" ? "#4dffb8" : "#2cf6e8";
+      ctx.save();
+      ctx.translate(node.x, node.y);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = hovered ? 24 : 12;
+      ctx.fillStyle = "rgba(6, 28, 44, 0.92)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = hovered ? 3.5 : 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#e8f8fb";
+      ctx.font = "bold 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(node.label, 0, 0);
+
+      if (hovered) {
+        ctx.fillStyle = color;
+        ctx.font = "bold 10px Segoe UI, sans-serif";
+        const hint = node.kind === "equalizer" ? "CLICK / E: EQUALIZE" : "L-CLICK/E: +  R-CLICK/Q: -";
+        ctx.fillText(hint, 0, -32);
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawBarriers(ctx) {
+    for (const b of this.barriers) {
+      ctx.save();
+      ctx.globalAlpha = b.alpha;
+      ctx.fillStyle = b.condition === "tide" ? "#ffb84d" : "#ff6e7a";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.restore();
+    }
+  }
+
+  _drawExitAirlock(ctx) {
+    const ex = this.level.exit;
+    ctx.save();
+    const color = this.balanced ? "#4dffb8" : "#ff7e88";
+    ctx.shadowColor = color;
+    ctx.shadowBlur = this.balanced ? 26 : 10;
+    ctx.fillStyle = this.balanced ? "rgba(77, 255, 184, 0.22)" : "rgba(255, 110, 122, 0.14)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(ex.x, ex.y, ex.w, ex.h, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color;
+    ctx.font = "bold 10px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(this.balanced ? "AIRLOCK OPEN" : "LOCKED", ex.x + ex.w / 2, ex.y - 10);
+    ctx.restore();
+  }
+
+  _drawPlayer(ctx) {
+    const p = this.player;
+    ctx.save();
+    if (p.invuln > 0 && Math.floor(p.invuln * 12) % 2 === 0) ctx.globalAlpha = 0.5;
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+
+    // Suit body
+    ctx.fillStyle = "#16506b";
+    ctx.beginPath();
+    ctx.roundRect(p.x + 4, p.y + 16, p.w - 8, p.h - 16, 8);
+    ctx.fill();
+    ctx.strokeStyle = "#2cf6e8";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Helmet & glowing visor
+    ctx.fillStyle = "#0e3145";
+    ctx.beginPath();
+    ctx.arc(cx, p.y + 12, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = p.onRail ? "#ffb84d" : "#2cf6e8";
+    ctx.stroke();
+
+    ctx.fillStyle = "#7ef9ff";
+    ctx.shadowColor = "#2cf6e8";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(cx + p.facing * 4, p.y + 11, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawTideOverlay(ctx) {
+    ctx.save();
+    const g = ctx.createLinearGradient(0, this.tideY, 0, this.H);
+    g.addColorStop(0, "rgba(44, 246, 232, 0.22)");
+    g.addColorStop(1, "rgba(6, 48, 72, 0.45)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, this.tideY, this.W, this.H - this.tideY);
+    ctx.strokeStyle = "rgba(126, 249, 255, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, this.tideY);
+    ctx.lineTo(this.W, this.tideY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawBubbles(ctx) {
+    ctx.save();
+    for (const b of this.bubbles) {
+      ctx.strokeStyle = `rgba(180, 250, 255, ${b.alpha})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawParticles(ctx) {
+    ctx.save();
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+window.CoralEngine = CoralEngine;

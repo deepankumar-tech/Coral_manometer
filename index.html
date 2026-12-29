@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1111: Coral Manometer</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <div id="canvas-wrapper">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- Top HUD (visible during gameplay) -->
+      <div id="hud" class="hud hidden">
+        <div class="hud-left">
+          <div class="hud-pill level-badge">
+            <span class="hud-label">SECTOR</span>
+            <span id="hud-level" class="hud-value">01 / 02</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">RAIL CHARGE</span>
+            <div class="mini-bar-wrap">
+              <div id="hud-charge-bar" class="mini-bar charge-bar"></div>
+            </div>
+            <span id="hud-charge-text" class="hud-value-sm">100%</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">HULL</span>
+            <div class="mini-bar-wrap">
+              <div id="hud-hull-bar" class="mini-bar hull-bar"></div>
+            </div>
+            <span id="hud-hull-text" class="hud-value-sm">100%</span>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div id="hud-tanks" class="tanks-row"></div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-pill eq-badge" id="hud-eq-pill">
+            <span class="hud-label">EQUALIZATION</span>
+            <span id="hud-eq-status" class="hud-value-sm">UNBALANCED</span>
+          </div>
+          <button id="btn-audio" class="icon-btn" title="Toggle Audio" aria-label="Toggle Audio">🔊</button>
+          <button id="btn-restart" class="icon-btn" title="Restart Level (R)" aria-label="Restart Level">↻</button>
+          <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
+        </div>
+      </div>
+
+      <!-- Bottom hint bar -->
+      <div id="hud-bottom" class="hud-bottom hidden">
+        <span id="hud-objective">Equalize linked tanks to dissolve the calcifying barrier and reach the Airlock.</span>
+        <span class="hud-controls-mini">WASD/Arrows: Move &amp; Jump · E / Click: Activate Node · Q: Vent · R: Restart · P: Pause</span>
+      </div>
+
+      <!-- Main Menu Overlay -->
+      <div id="menu-overlay" class="overlay">
+        <div class="panel menu-panel">
+          <div class="eyebrow">SECTOR G1111 · DEEP REEF STATION</div>
+          <h1 class="game-title">CORAL<br /><span>MANOMETER</span></h1>
+          <p class="subtitle">
+            Balance linked bioluminescent pressure tanks, manage suit rail charge, and navigate calcifying tide barriers in a living underwater reef.
+          </p>
+          <div class="menu-actions">
+            <button id="btn-play" class="btn btn-primary">DIVE IN</button>
+            <button id="btn-instructions" class="btn btn-secondary">INSTRUCTIONS</button>
+          </div>
+          <div class="level-select-row">
+            <span class="hud-label">QUICK SELECT:</span>
+            <button id="btn-select-1" class="chip-btn active">01 · Reef Equilibrium</button>
+            <button id="btn-select-2" class="chip-btn">02 · Abyssal Conduit</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instructions Overlay -->
+      <div id="instructions-overlay" class="overlay hidden">
+        <div class="panel instructions-panel">
+          <div class="eyebrow">OPERATOR MANUAL</div>
+          <h2 class="panel-title">How to Play</h2>
+          <div class="instructions-grid">
+            <div class="inst-card">
+              <h3>Controls</h3>
+              <ul>
+                <li><strong>A / D or ← / →</strong> Move along coral ledges &amp; rails</li>
+                <li><strong>W / Space / ↑</strong> Jump (buoyant reef arc)</li>
+                <li><strong>E or Left-Click</strong> Activate / pump nearby valve node</li>
+                <li><strong>Q or Right-Click</strong> Bleed / vent pressure at node</li>
+                <li><strong>P / Esc</strong> Pause · <strong>R</strong> Restart sector</li>
+              </ul>
+            </div>
+            <div class="inst-card">
+              <h3>Core Systems</h3>
+              <ul>
+                <li><strong>Linked Tanks:</strong> Keep every tank inside the safe zone (25–85 BAR). Overflow or collapse breaks the seal.</li>
+                <li><strong>Equalization:</strong> Match linked tanks within tolerance to dissolve the Calcifying Barrier &amp; unlock the Airlock.</li>
+                <li><strong>Rail Charge:</strong> Glowing conduit rails drain your suit charge while used. Step onto reef ground or charge pearls to refill.</li>
+                <li><strong>Tide Barriers:</strong> Calcifying walls seal passages when pressure is unstable or the tide surges.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-inst-back" class="btn btn-secondary">BACK</button>
+            <button id="btn-inst-play" class="btn btn-primary">START DIVE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="panel compact-panel">
+          <div class="eyebrow">SYSTEM PAUSED</div>
+          <h2 class="panel-title">Dive Paused</h2>
+          <div class="menu-actions vertical">
+            <button id="btn-resume" class="btn btn-primary">RESUME</button>
+            <button id="btn-pause-restart" class="btn btn-secondary">RESTART SECTOR</button>
+            <button id="btn-pause-instructions" class="btn btn-secondary">INSTRUCTIONS</button>
+            <button id="btn-pause-menu" class="btn btn-ghost">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Complete Overlay -->
+      <div id="level-complete-overlay" class="overlay hidden">
+        <div class="panel compact-panel success-panel">
+          <div class="eyebrow">PRESSURE STABILIZED</div>
+          <h2 class="panel-title" id="lc-title">Sector 01 Cleared</h2>
+          <p class="subtitle" id="lc-stats">Tanks balanced and airlock breached.</p>
+          <div class="menu-actions">
+            <button id="btn-next-level" class="btn btn-primary">NEXT SECTOR</button>
+            <button id="btn-lc-replay" class="btn btn-secondary">REPLAY</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Victory Overlay -->
+      <div id="victory-overlay" class="overlay hidden">
+        <div class="panel compact-panel success-panel">
+          <div class="eyebrow">MISSION ACCOMPLISHED</div>
+          <h2 class="panel-title">Reef Equalized</h2>
+          <p class="subtitle" id="victory-stats">Both Coral Manometer sectors stabilized. The reef is safe.</p>
+          <div class="menu-actions">
+            <button id="btn-victory-replay" class="btn btn-primary">PLAY AGAIN</button>
+            <button id="btn-victory-menu" class="btn btn-secondary">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="panel compact-panel danger-panel">
+          <div class="eyebrow">SEAL BREACH</div>
+          <h2 class="panel-title" id="go-title">Pressure Failure</h2>
+          <p class="subtitle" id="go-reason">A linked tank exceeded safe operating limits.</p>
+          <div class="menu-actions">
+            <button id="btn-retry" class="btn btn-primary">RETRY SECTOR</button>
+            <button id="btn-go-menu" class="btn btn-secondary">MAIN MENU</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
