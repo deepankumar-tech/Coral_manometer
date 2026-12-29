@@ -637,6 +637,7 @@ class CoralEngine {
     if (this.level) {
       this._drawPipesAndTanks(ctx);
       this._drawUTube(ctx);
+      this._drawLevel1Guides(ctx);
       this._drawPlatforms(ctx);
       this._drawRails(ctx);
       this._drawHazards(ctx);
@@ -947,6 +948,29 @@ class CoralEngine {
         : `ΔP: ${deltaP.toFixed(1)} BAR · Δh: ${deltaH} cm H₂O`,
       (u.x1 + u.x2) / 2,
       u.bottomY + 26
+    );
+    ctx.restore();
+  }
+
+  _drawLevel1Guides(ctx) {
+    if (!this.level || this.level.id !== 1) return;
+    ctx.save();
+    // Soft ambient spotlight behind the U-tube for crisp readability
+    const spot = ctx.createRadialGradient(420, 150, 24, 420, 150, 230);
+    spot.addColorStop(0, "rgba(44, 246, 232, 0.11)");
+    spot.addColorStop(1, "rgba(44, 246, 232, 0)");
+    ctx.fillStyle = spot;
+    ctx.fillRect(190, 20, 460, 250);
+
+    // Subtle in-world tutorial hints
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(180, 240, 248, 0.72)";
+    ctx.fillText("E / Click: Pump  ·  Q / R-Click: Vent", 265, 520);
+    ctx.fillText(
+      this.balanced ? "Airlock Unlocked →" : "Equalize A & B to Unlock",
+      1120,
+      195
     );
     ctx.restore();
   }
