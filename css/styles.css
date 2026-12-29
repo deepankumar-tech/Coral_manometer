@@ -521,6 +521,31 @@ html, body {
   color: var(--text-main);
 }
 
+.inst-card kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(44, 246, 232, 0.35);
+  background: rgba(44, 246, 232, 0.12);
+  color: #e9fbff;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.inst-card .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin: 0 3px 0 4px;
+  vertical-align: middle;
+}
+
+.inst-card .dot.green { background: #4dffb8; box-shadow: 0 0 6px #4dffb8; }
+.inst-card .dot.yellow { background: #ffd166; box-shadow: 0 0 6px #ffd166; }
+.inst-card .dot.red { background: #ff4466; box-shadow: 0 0 6px #ff4466; }
+
 @keyframes pulseBorder {
   from { border-color: rgba(255, 68, 102, 0.5); }
   to { border-color: rgba(255, 130, 150, 1); }
