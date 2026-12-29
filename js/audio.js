@@ -10,7 +10,16 @@ class CoralAudio {
     this.ambientOsc = null;
     this.musicTimer = null;
     this.musicStep = 0;
+    this.lastPlayed = {};
     this.initialized = false;
+  }
+
+  _canPlay(key, cooldownMs) {
+    const now = performance.now();
+    const prev = this.lastPlayed[key] || 0;
+    if (now - prev < cooldownMs) return false;
+    this.lastPlayed[key] = now;
+    return true;
   }
 
   unlock() {
@@ -89,33 +98,40 @@ class CoralAudio {
   }
 
   jump() {
-    this._tone(190, 420, 0.14, "sine", 0.07);
+    if (!this._canPlay("jump", 120)) return;
+    this._tone(190, 420, 0.14, "sine", 0.065);
   }
 
   pump() {
-    this._tone(260, 520, 0.11, "triangle", 0.075);
+    if (!this._canPlay("pump", 90)) return;
+    this._tone(260, 520, 0.11, "triangle", 0.07);
   }
 
   vent() {
-    this._tone(420, 140, 0.16, "sawtooth", 0.045);
+    if (!this._canPlay("vent", 90)) return;
+    this._tone(420, 140, 0.16, "sawtooth", 0.04);
   }
 
   charge() {
+    if (!this._canPlay("charge", 180)) return;
     this._tone(520, 780, 0.12, "sine", 0.05);
   }
 
   balanced() {
-    this._tone(440, 440, 0.18, "sine", 0.07);
-    setTimeout(() => this._tone(554, 554, 0.18, "sine", 0.07), 90);
-    setTimeout(() => this._tone(659, 659, 0.28, "triangle", 0.08), 180);
+    if (!this._canPlay("balanced", 500)) return;
+    this._tone(440, 440, 0.18, "sine", 0.065);
+    setTimeout(() => this._tone(554, 554, 0.18, "sine", 0.065), 90);
+    setTimeout(() => this._tone(659, 659, 0.28, "triangle", 0.075), 180);
   }
 
   hurt() {
-    this._tone(160, 68, 0.22, "sawtooth", 0.08);
+    if (!this._canPlay("hurt", 260)) return;
+    this._tone(160, 68, 0.22, "sawtooth", 0.075);
   }
 
   warning() {
-    this._tone(310, 260, 0.14, "square", 0.03);
+    if (!this._canPlay("warning", 1100)) return;
+    this._tone(310, 260, 0.14, "square", 0.024);
   }
 
   victory() {
