@@ -638,6 +638,7 @@ class CoralEngine {
       this._drawPipesAndTanks(ctx);
       this._drawUTube(ctx);
       this._drawLevel1Guides(ctx);
+      this._drawLevel2Guides(ctx);
       this._drawPlatforms(ctx);
       this._drawRails(ctx);
       this._drawHazards(ctx);
@@ -975,6 +976,30 @@ class CoralEngine {
     ctx.restore();
   }
 
+  _drawLevel2Guides(ctx) {
+    if (!this.level || this.level.id !== 2) return;
+    ctx.save();
+    // Subtle spotlight behind the 3-tank abyssal conduit network
+    const spot = ctx.createRadialGradient(525, 124, 30, 525, 124, 380);
+    spot.addColorStop(0, "rgba(255, 184, 77, 0.09)");
+    spot.addColorStop(1, "rgba(255, 184, 77, 0)");
+    ctx.fillStyle = spot;
+    ctx.fillRect(100, 10, 860, 220);
+
+    // Subtle in-world callouts
+    ctx.font = "600 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255, 224, 166, 0.72)";
+    ctx.fillText("E / Click: Equalize A, B & C", 695, 522);
+    ctx.fillStyle = this.balanced ? "rgba(77, 255, 184, 0.9)" : "rgba(255, 140, 160, 0.78)";
+    ctx.fillText(
+      this.balanced ? "Airlock Unlocked →" : "Balance A, B & C",
+      1155,
+      135
+    );
+    ctx.restore();
+  }
+
   _drawPlatforms(ctx) {
     for (const p of this.platforms) {
       ctx.save();
@@ -1066,11 +1091,14 @@ class CoralEngine {
     for (const h of this.level.hazards) {
       ctx.save();
       const pulse = 0.65 + 0.35 * Math.sin(this.time * 6);
-      const grad = ctx.createLinearGradient(h.x, h.y + h.h, h.x, h.y - 16);
-      grad.addColorStop(0, "rgba(255, 68, 102, 0.92)");
-      grad.addColorStop(1, `rgba(255, 160, 77, ${0.18 * pulse})`);
+      const grad = ctx.createLinearGradient(h.x, h.y + h.h, h.x, h.y - 24);
+      grad.addColorStop(0, "rgba(255, 68, 102, 0.96)");
+      grad.addColorStop(0.5, `rgba(255, 130, 77, ${0.42 * pulse})`);
+      grad.addColorStop(1, "rgba(255, 184, 77, 0)");
+      ctx.shadowColor = "#ff4466";
+      ctx.shadowBlur = 14 * pulse;
       ctx.fillStyle = grad;
-      ctx.fillRect(h.x, h.y - 8, h.w, h.h + 8);
+      ctx.fillRect(h.x, h.y - 16, h.w, h.h + 16);
       ctx.restore();
     }
   }
@@ -1131,11 +1159,27 @@ class CoralEngine {
     for (const b of this.barriers) {
       ctx.save();
       ctx.globalAlpha = b.alpha;
-      ctx.fillStyle = b.condition === "tide" ? "#ffb84d" : "#ff6e7a";
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.strokeStyle = "#ffffff";
+      const color = b.condition === "tide" ? "#ffb84d" : b.condition === "moving" ? "#ff8c66" : "#ff6e7a";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = b.open ? 0 : 14;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 4);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
       ctx.lineWidth = 2;
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.stroke();
+
+      // Subtle crystalline horizontal striations
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+      ctx.lineWidth = 1;
+      for (let yy = b.y + 12; yy < b.y + b.h - 6; yy += 14) {
+        ctx.beginPath();
+        ctx.moveTo(b.x + 3, yy);
+        ctx.lineTo(b.x + b.w - 3, yy);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
