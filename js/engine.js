@@ -33,6 +33,8 @@ class CoralEngine {
       hull: 100,
       invuln: 0,
       bobPhase: 0,
+      walkPhase: 0,
+      interactTimer: 0,
     };
 
     this.keys = new Set();
@@ -219,6 +221,7 @@ class CoralEngine {
   }
 
   activateNode(node, isVent) {
+    this.player.interactTimer = 0.28;
     if (node.kind === "equalizer") {
       const avg = this.tanks.reduce((s, t) => s + t.pressure, 0) / this.tanks.length;
       this.tanks.forEach((t) => {
@@ -449,6 +452,13 @@ class CoralEngine {
   _updatePlayer(dt) {
     const p = this.player;
     if (p.invuln > 0) p.invuln -= dt;
+    if (p.interactTimer > 0) p.interactTimer = Math.max(0, p.interactTimer - dt);
+    p.bobPhase += dt * 3.2;
+    if (p.onGround && Math.abs(p.vx) > 20) {
+      p.walkPhase += dt * (Math.abs(p.vx) * 0.045);
+    } else {
+      p.walkPhase = 0;
+    }
 
     const moveLeft = this.keys.has("KeyA") || this.keys.has("ArrowLeft");
     const moveRight = this.keys.has("KeyD") || this.keys.has("ArrowRight");
@@ -1053,14 +1063,62 @@ class CoralEngine {
     ctx.save();
     if (p.invuln > 0 && Math.floor(p.invuln * 12) % 2 === 0) ctx.globalAlpha = 0.5;
     const cx = p.x + p.w / 2;
-    const cy = p.y + p.h / 2;
+    const isMoving = p.onGround && Math.abs(p.vx) > 20;
+    const isJumping = !p.onGround && p.vy < -20;
+    const isFalling = !p.onGround && p.vy > 20;
+    const idleBob = p.onGround && !isMoving ? Math.sin(p.bobPhase) * 1.8 : 0;
+    const stride = isMoving ? Math.sin(p.walkPhase) * 6 : 0;
+    const lean = isMoving ? p.facing * 0.08 : 0;
+    const scaleX = isJumping ? 0.92 : isFalling ? 0.95 : 1;
+    const scaleY = isJumping ? 1.08 : isFalling ? 1.04 : 1;
+
+    // Interaction pulse ring
+    if (p.interactTimer > 0) {
+      const t = 1 - p.interactTimer / 0.28;
+      ctx.save();
+      ctx.globalAlpha = (1 - t) * 0.7;
+      ctx.strokeStyle = "#4dffb8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, p.y + p.h / 2, 18 + t * 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.translate(cx, p.y + p.h + idleBob);
+    ctx.rotate(lean);
+    ctx.scale(scaleX, scaleY);
+    ctx.translate(-cx, -(p.y + p.h));
+
+    // Articulated legs (walk stride / jump / fall)
+    ctx.strokeStyle = "#16506b";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, p.y + p.h - 10);
+    ctx.lineTo(cx - 5 + (isJumping ? -3 : isFalling ? -4 : stride), p.y + p.h - (isJumping ? 2 : 0));
+    ctx.moveTo(cx + 5, p.y + p.h - 10);
+    ctx.lineTo(cx + 5 + (isJumping ? 3 : isFalling ? 4 : -stride), p.y + p.h - (isJumping ? 4 : 0));
+    ctx.stroke();
+
+    // Upward thruster glow while jumping
+    if (isJumping) {
+      ctx.save();
+      ctx.fillStyle = "rgba(44, 246, 232, 0.45)";
+      ctx.shadowColor = "#2cf6e8";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.ellipse(cx, p.y + p.h + 2, 7, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Suit body
     ctx.fillStyle = "#16506b";
     ctx.beginPath();
-    ctx.roundRect(p.x + 4, p.y + 16, p.w - 8, p.h - 16, 8);
+    ctx.roundRect(p.x + 4, p.y + 16, p.w - 8, p.h - 20, 8);
     ctx.fill();
-    ctx.strokeStyle = "#2cf6e8";
+    ctx.strokeStyle = p.interactTimer > 0 ? "#4dffb8" : "#2cf6e8";
     ctx.lineWidth = 2;
     ctx.stroke();
 
