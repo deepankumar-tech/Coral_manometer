@@ -251,7 +251,9 @@ class CoralEngine {
   }
 
   _spawnBurst(x, y, color, count) {
-    for (let i = 0; i < count; i++) {
+    if (this.particles.length > 140) return;
+    const n = Math.min(count, 160 - this.particles.length);
+    for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 35 + Math.random() * 110;
       this.particles.push({
@@ -1338,10 +1340,13 @@ class CoralEngine {
   _drawParticles(ctx) {
     ctx.save();
     for (const p of this.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      const ratio = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = ratio;
       ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(0.8, p.r * ratio), 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
