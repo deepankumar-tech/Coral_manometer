@@ -738,7 +738,23 @@ class CoralEngine {
 
   _drawBackdropCorals(ctx) {
     ctx.save();
-    ctx.fillStyle = "rgba(8, 34, 52, 0.72)";
+    // Distant misty abyssal ridge for depth parallax
+    ctx.fillStyle = "rgba(4, 20, 34, 0.55)";
+    ctx.beginPath();
+    ctx.moveTo(0, 560);
+    ctx.lineTo(180, 440);
+    ctx.lineTo(390, 515);
+    ctx.lineTo(620, 415);
+    ctx.lineTo(860, 490);
+    ctx.lineTo(1090, 430);
+    ctx.lineTo(1280, 480);
+    ctx.lineTo(1280, 720);
+    ctx.lineTo(0, 720);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid-ground reef silhouette
+    ctx.fillStyle = "rgba(8, 34, 52, 0.78)";
     ctx.beginPath();
     ctx.moveTo(0, 620);
     ctx.lineTo(140, 520);
@@ -752,6 +768,13 @@ class CoralEngine {
     ctx.lineTo(0, 720);
     ctx.closePath();
     ctx.fill();
+
+    // Soft caustic surface shimmer along the top edge
+    const shimmer = ctx.createLinearGradient(0, 0, 0, 54);
+    shimmer.addColorStop(0, "rgba(110, 250, 240, 0.16)");
+    shimmer.addColorStop(1, "rgba(44, 246, 232, 0)");
+    ctx.fillStyle = shimmer;
+    ctx.fillRect(0, 0, this.W, 54);
     ctx.restore();
   }
 
@@ -1177,6 +1200,12 @@ class CoralEngine {
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Subtle specular glint
+      ctx.fillStyle = `rgba(225, 255, 255, ${b.alpha * 1.15})`;
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, Math.max(0.7, b.r * 0.25), 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   }
