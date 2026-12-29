@@ -60,9 +60,15 @@
       : "02 · Abyssal Conduit";
   }
 
+  let lastTanksHTML = "";
+  let lastObjective = "";
+
   function updateHUD(data) {
     hudLevel.textContent = data.level.sector;
-    hudObjective.textContent = data.level.objective;
+    if (lastObjective !== data.level.objective) {
+      lastObjective = data.level.objective;
+      hudObjective.textContent = lastObjective;
+    }
 
     const chargePct = Math.round(data.charge);
     hudChargeBar.style.width = `${chargePct}%`;
@@ -75,7 +81,7 @@
     hudEqPill.classList.toggle("balanced", data.balanced);
     hudEqStatus.textContent = data.balanced ? "BALANCED" : "UNBALANCED";
 
-    hudTanks.innerHTML = data.tanks
+    const nextTanksHTML = data.tanks
       .map((t) => {
         const p = Math.round(t.pressure);
         const danger = p < data.safeMin || p > data.safeMax;
@@ -84,6 +90,10 @@
         return `<div class="tank-chip ${cls}"><span class="tank-dot" style="background:${t.color}"></span>${t.id}: ${p} BAR</div>`;
       })
       .join("");
+    if (nextTanksHTML !== lastTanksHTML) {
+      lastTanksHTML = nextTanksHTML;
+      hudTanks.innerHTML = nextTanksHTML;
+    }
   }
 
   const engine = new window.CoralEngine(canvas, audio, {

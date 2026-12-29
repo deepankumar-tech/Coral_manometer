@@ -127,6 +127,10 @@ class CoralEngine {
       this.keys.delete(e.code);
     });
 
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+    });
+
     this.canvas.addEventListener("mousemove", (e) => {
       const pt = this._toCanvasCoords(e);
       this.mouse.x = pt.x;
@@ -508,7 +512,7 @@ class CoralEngine {
         p.x + p.w > plat.x + 2 &&
         p.x < plat.x + plat.w - 2 &&
         p.vy >= 0 &&
-        prevBottom <= plat.y + 18 &&
+        prevBottom <= plat.y + 24 &&
         p.y + p.h >= plat.y
       ) {
         p.y = plat.y - p.h;
