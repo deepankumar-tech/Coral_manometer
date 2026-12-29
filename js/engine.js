@@ -488,7 +488,7 @@ class CoralEngine {
 
     for (const b of this.barriers) {
       if (b.open) continue;
-      if (this._overlap(p.x, p.y, p.w, p.h, b.x, b.y, b.w, b.h)) {
+      if (this._overlap(p.x, p.y + 2, p.w, p.h - 4, b.x, b.y, b.w, b.h)) {
         if (p.vx > 0) p.x = b.x - p.w;
         else if (p.vx < 0) p.x = b.x + b.w;
         p.vx = 0;
@@ -556,9 +556,9 @@ class CoralEngine {
 
   _checkExitAndHazards(dt) {
     const p = this.player;
-    // Hazards
+    // Hazards (slight forgiveness inset so grazing visual steam feels fair)
     for (const h of this.level.hazards) {
-      if (this._overlap(p.x, p.y, p.w, p.h, h.x, h.y, h.w, h.h) && p.invuln <= 0) {
+      if (this._overlap(p.x + 3, p.y + 4, p.w - 6, p.h - 4, h.x + 4, h.y + 2, h.w - 8, h.h - 2) && p.invuln <= 0) {
         p.hull = Math.max(0, p.hull - h.damage);
         p.vy = -380;
         p.invuln = 1.05;
