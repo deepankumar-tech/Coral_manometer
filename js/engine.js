@@ -792,14 +792,20 @@ class CoralEngine {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
 
-      // Flow pulse
-      const t = (this.time * 0.7) % 1;
-      const fx = a.x + (b.x - a.x) * t;
-      const fy = a.y + (b.y - a.y) * t;
-      ctx.fillStyle = this.balanced ? "#4dffb8" : "#2cf6e8";
-      ctx.beginPath();
-      ctx.arc(fx, fy, 5, 0, Math.PI * 2);
-      ctx.fill();
+      // Dual flow pulses for smoother conduit readability
+      const pulseColor = this.balanced ? "#4dffb8" : "#2cf6e8";
+      ctx.fillStyle = pulseColor;
+      ctx.shadowColor = pulseColor;
+      ctx.shadowBlur = 10;
+      for (let k = 0; k < 2; k++) {
+        const t = (this.time * 0.65 + k * 0.5) % 1;
+        const fx = a.x + (b.x - a.x) * t;
+        const fy = a.y + (b.y - a.y) * t;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
       ctx.restore();
     }
 
@@ -865,8 +871,10 @@ class CoralEngine {
     const h = u.bottomY - u.topY;
     const fracA = Math.max(0.05, Math.min(0.95, a.pressure / 100));
     const fracB = Math.max(0.05, Math.min(0.95, b.pressure / 100));
-    const lvlA = u.bottomY - fracA * (h - 10);
-    const lvlB = u.bottomY - fracB * (h - 10);
+    const waveA = Math.sin(this.time * 4.2) * (this.balanced ? 0.8 : 2.2);
+    const waveB = Math.sin(this.time * 4.2 + Math.PI) * (this.balanced ? 0.8 : 2.2);
+    const lvlA = u.bottomY - fracA * (h - 10) + waveA;
+    const lvlB = u.bottomY - fracB * (h - 10) + waveB;
 
     ctx.save();
     // Glass U-tube outline
@@ -903,6 +911,13 @@ class CoralEngine {
     ctx.lineTo(u.x2, u.bottomY);
     ctx.lineTo(u.x2, lvlB);
     ctx.stroke();
+
+    // Glowing meniscus caps on each U-tube column
+    ctx.fillStyle = "#e8ffff";
+    ctx.beginPath();
+    ctx.ellipse(u.x1, lvlA, 7, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(u.x2, lvlB, 7, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // Equalization reference line
     ctx.shadowBlur = 0;
