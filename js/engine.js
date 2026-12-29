@@ -821,9 +821,14 @@ class CoralEngine {
       ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 3;
-      const warn = tank.pressure < this.level.safeMin + 5 || tank.pressure > this.level.safeMax - 5;
-      ctx.strokeStyle = warn ? "#ff5b77" : tank.color;
+      const isDanger = tank.pressure < this.level.safeMin || tank.pressure > this.level.safeMax;
+      const isWarn = !isDanger && (tank.pressure < this.level.safeMin + 6 || tank.pressure > this.level.safeMax - 6);
+      const statusColor = isDanger ? "#ff4466" : isWarn ? "#ffd166" : "#4dffb8";
+      ctx.strokeStyle = statusColor;
+      ctx.shadowColor = statusColor;
+      ctx.shadowBlur = isDanger ? 18 : isWarn ? 12 : 8;
       ctx.stroke();
+      ctx.shadowBlur = 0;
 
       // Pressure arc
       const startA = Math.PI * 0.75;
@@ -835,7 +840,7 @@ class CoralEngine {
       ctx.stroke();
 
       const frac = Math.max(0, Math.min(1, tank.pressure / 100));
-      ctx.strokeStyle = warn ? "#ff5b77" : this.balanced ? "#4dffb8" : tank.color;
+      ctx.strokeStyle = statusColor;
       ctx.beginPath();
       ctx.arc(0, 0, r - 6, startA, startA + (endA - startA) * frac);
       ctx.stroke();
@@ -853,7 +858,7 @@ class CoralEngine {
       ctx.font = "bold 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(tank.label, 0, -10);
-      ctx.fillStyle = warn ? "#ff7b90" : tank.color;
+      ctx.fillStyle = statusColor;
       ctx.font = "bold 13px Segoe UI, sans-serif";
       ctx.fillText(`${Math.round(tank.pressure)}`, 0, 22);
       ctx.restore();

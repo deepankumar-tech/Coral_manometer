@@ -146,19 +146,23 @@ html, body {
   padding: 5px 10px;
   border-radius: 10px;
   background: rgba(4, 19, 34, 0.8);
-  border: 1px solid rgba(44, 246, 232, 0.28);
+  border: 1px solid rgba(77, 255, 184, 0.55);
+  color: #4dffb8;
   backdrop-filter: blur(8px);
   font-size: 11px;
   font-weight: 700;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .tank-chip.warn {
-  border-color: var(--amber);
-  box-shadow: 0 0 12px rgba(255, 184, 77, 0.4);
+  border-color: #ffd166;
+  color: #ffd166;
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.45);
 }
 
 .tank-chip.danger {
-  border-color: var(--danger);
+  border-color: #ff4466;
+  color: #ff6b84;
   box-shadow: 0 0 14px rgba(255, 68, 102, 0.65);
   animation: pulseBorder 0.65s infinite alternate;
 }
