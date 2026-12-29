@@ -201,9 +201,14 @@ html, body {
 }
 
 .icon-btn:hover {
-  transform: translateY(-1px);
+  transform: translateY(-1px) scale(1.06);
   border-color: var(--cyan);
-  background: rgba(14, 48, 74, 0.9);
+  background: rgba(14, 48, 74, 0.92);
+  box-shadow: 0 0 14px rgba(44, 246, 232, 0.35);
+}
+
+.icon-btn:active {
+  transform: scale(0.94);
 }
 
 .hud-bottom {
@@ -365,6 +370,30 @@ html, body {
   letter-spacing: 0.14em;
   cursor: pointer;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+}
+
+.btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(120deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
+  transform: skewX(-20deg);
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn:hover::after {
+  left: 140%;
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.chip-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 .btn:hover {
